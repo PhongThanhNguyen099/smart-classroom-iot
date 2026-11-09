@@ -1,0 +1,4 @@
+device_id,model,mac_address,role,borrowed_from,pinout_verified,notes
+Bridge-1,YoloUNO,,bridge,301B9,false,
+Room-A,YoloUNO,,sensor,301B9,false,
+Room-B,YoloUNO,,actuator,301B9,false,

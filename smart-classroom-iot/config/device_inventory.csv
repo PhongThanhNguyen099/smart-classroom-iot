@@ -1,3 +1,3 @@
 device_id,model,mac_address,role,borrowed_from,pinout_verified,notes
-bridge-node-01,YoloUNO,,bridge,,false,USB infrastructure; no synthetic cloud child
-classroom-node-01,YoloUNO,,combined,,false,Onboard LED mapping and optional sensors pending verification
+bridge-node-01,YoloUNO,A4:CB:8F:EB:2A:F0,bridge,,false,COM4; MAC read with esptool; USB infrastructure; no synthetic cloud child
+classroom-node-01,YoloUNO,A4:CB:8F:F2:16:BC,combined,,false,COM5; MAC read with esptool; onboard LED mapping and optional sensors pending verification

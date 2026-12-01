@@ -98,13 +98,24 @@ void setup() {
   Serial.begin(115200);
 #if !ACTUATOR_DEMO && LED_PIN_VERIFIED
   digitalWrite(LED_PIN,!LED_ACTIVE_LEVEL);pinMode(LED_PIN,OUTPUT);
+#if LED_STARTUP_CHECK
+  // Boot-only visual check, before radio or command handling starts.
+  for(int n=0;n<2;n++) {
+    digitalWrite(LED_PIN,LED_ACTIVE_LEVEL);delay(200);
+    digitalWrite(LED_PIN,!LED_ACTIVE_LEVEL);delay(150);
+  }
+#endif
 #endif
 #if !ACTUATOR_DEMO && FAN_DRIVER_VERIFIED
   digitalWrite(FAN_PIN,!FAN_ACTIVE_LEVEL);pinMode(FAN_PIN,OUTPUT);
 #endif
   applyOutputs();beginSensors();
-  if(!beginRadio()) {Serial.println("# radio init failed; fix config and restart");return;}
-  addPeer(bridgeMac);
+  if(!SENSOR_BENCH_MODE) {
+    if(!beginRadio()) {Serial.println("# radio init failed; fix config and restart");return;}
+    addPeer(bridgeMac);
+  }
+  Serial.printf("# sensor_bench=%d; DHT20=%d SDA=%d SCL=%d; light GPIO%d; PIR GPIO%d\n",
+                SENSOR_BENCH_MODE,USE_DHT20,I2C_SDA_PIN,I2C_SCL_PIN,LIGHT_PIN,MOTION_PIN);
   Serial.printf("# %s simulated=%d; sensor_demo=%d actuator_demo=%d\n",CLASSROOM_DEVICE_ID,NODE_SIMULATED,SENSOR_DEMO,ACTUATOR_DEMO);
   publishHeartbeat();publishState();
 }
@@ -125,6 +136,13 @@ void loop() {
   }
   if(pollSensorRead(sensorDocument["telemetry"].as<JsonObject>(),now,tick)) {
     tick++;
+#if SENSOR_SERIAL_DEBUG
+    // Repeat readings so USB re-enumeration cannot hide the only useful boot line.
+    if(Serial) {
+      Serial.print("# sensors ");serializeJson(sensorDocument["telemetry"],Serial);
+      Serial.printf(" | DHT20=%s | sensor_demo=%d | bench=%d\n",sensorReadStatus,SENSOR_DEMO,SENSOR_BENCH_MODE);
+    }
+#endif
     uint8_t cap=sensorCapabilities(sensorDocument["telemetry"].as<JsonObject>());
     if(sensorCap && !cap) publishError("sensor_unavailable");
     sensorCap=cap;

@@ -1,3 +1,48 @@
+# Hardware recording preparation — 2026-12-01
+
+User-supplied Classroom USB logs show DHT20=ok / sensor_demo=0, changing analog
+light (including 1079..3869) and PIR false/true transitions. This is user-provided
+physical sensor evidence, not an agent-operated bench measurement.
+
+The session's ignored config.local.h now selects SENSOR_BENCH_MODE=0, real sensors,
+ordinary D13 LED GPIO48 (OhStem pinout), ACTUATOR_DEMO=0 and a two-blink boot check.
+Fan/RGB capabilities are disabled. The physical LED still requires visible confirmation
+after upload; source mapping and compilation alone do not establish visible operation.
+run_hardware_demo.ps1 selects physical USB on COM4 and a separate persistent demo DB;
+MQTT is opt-in with -Cloud. Existing .env cloud edits are preserved.
+
+Executed checks:
+- build_firmware.ps1: bridge SUCCESS 9.19 s; classroom_node SUCCESS 17.77 s.
+  Classroom RAM 42,824 bytes; application flash 943,709 bytes.
+- pytest -q -p no:cacheprovider --basetemp .pytest-demo-recording-tmp:
+  **74 passed in 11.40 s**, including the actual localhost HTTP runtime test.
+- node --check web/static/app.js: exit 0.
+- PowerShell AST parsing of scripts/run_hardware_demo.ps1: no errors.
+- check_hardware_demo.py --help: exit 0; six readiness tests cover demo/missing/stale
+  hardware, partial sensor failure, zero/false readings and optional MQTT checks.
+- git diff --check: exit 0.
+
+No firmware upload, live ESP-NOW/LED test or CoreIOT connection was performed by the
+agent. User will upload and verify physical outputs/radio before recording. MQTT
+regressions use mocks, not the live tenant. See DEMO_SCRIPT.md for recording commands.
+
+# DHT20 / one-board sensor bench validation — 2026-12-01
+
+Added DHT20 measurements with CRC/status checks, GPIO1/A0 analog light, GPIO6/D3
+PIR and optional repeating USB diagnostics. The session's ignored config.local.h
+enables real sensors and SENSOR_BENCH_MODE=1 (Classroom radio off for one-cable
+testing). Defaults in Config.h/example remain opt-in. See SENSOR_BENCH.md.
+
+Executed `./scripts/build_firmware.ps1 -PioExe ./.venv-firmware/Scripts/pio.exe`:
+bridge SUCCESS (12.39 s), classroom_node SUCCESS (61.12 s), helper exit 0.
+Classroom build evaluates compile-time checks for fixed DHT20 readings, negative
+temperature, CRC, short/busy/uncalibrated/out-of-range frames and unchanged outputs
+on rejection. Classroom RAM 42,816 bytes; application flash 943,273 bytes.
+`git diff --check` passed. Gateway/Python code was not changed; its tests were not
+rerun for this firmware change. No upload or physical sensor measurement was
+performed by the agent; USB was disconnected. User bench readings were subsequently
+provided in chat, as recorded in the newer entry above.
+
 # PlatformIO firmware validation — 2026-12-01
 
 Both independent projects now compile successfully with the Arduino framework and

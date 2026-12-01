@@ -48,6 +48,9 @@
 #ifndef LED_PIN
 #define LED_PIN -1
 #endif
+#ifndef LED_STARTUP_CHECK
+#define LED_STARTUP_CHECK 0
+#endif
 #ifndef FAN_PIN
 #define FAN_PIN -1
 #endif
@@ -61,6 +64,16 @@
 #ifndef USE_SHT31
 #define USE_SHT31 0
 #endif
+#ifndef USE_DHT20
+#define USE_DHT20 0
+#endif
+// Standalone sensor check over USB; disable before the two-board radio demo.
+#ifndef SENSOR_BENCH_MODE
+#define SENSOR_BENCH_MODE 0
+#endif
+#ifndef SENSOR_SERIAL_DEBUG
+#define SENSOR_SERIAL_DEBUG 0
+#endif
 #ifndef I2C_SDA_PIN
 #define I2C_SDA_PIN -1
 #endif
@@ -71,7 +84,9 @@
 #define SHT31_ADDRESS 0x44
 #endif
 static_assert(CLASSROOM_CHANNEL>=1 && CLASSROOM_CHANNEL<=11,"Use a legal shared Wi-Fi channel");
-static_assert(!USE_SHT31 || (I2C_SDA_PIN>=0 && I2C_SCL_PIN>=0),"Confirm I2C pins first");
+static_assert(!(USE_SHT31 && USE_DHT20),"Choose one temperature/humidity driver");
+static_assert(!(USE_SHT31 || USE_DHT20) || (I2C_SDA_PIN>=0 && I2C_SCL_PIN>=0),"Confirm I2C pins first");
+static_assert(!USE_DHT20 || SENSOR_DEMO || SENSOR_INTERVAL_MS>=1000,"DHT20 requires at least 1 second between requests");
 static_assert(!LED_PIN_VERIFIED || LED_PIN>=0,"Confirm LED pin first");
 static_assert(!RGB_LED_VERIFIED || RGB_LED_PIN>=0,"Confirm RGB LED pin first");
 static_assert(!FAN_DRIVER_VERIFIED || FAN_PIN>=0,"Confirm safe fan driver first");

@@ -61,6 +61,9 @@ of the vendor variant definitions. No physical board/module is inferred from a b
 - Set SENSOR_DEMO=0 for physical data or no-sensor operation. USE_SHT31=0, LIGHT_PIN=-1,
   MOTION_PIN=-1 compile without any optional modules and send heartbeat + actuator state.
   With a confirmed SHT31, enable USE_SHT31 and verified I2C pins/address; driver checks CRC.
+  DHT20 is also supported at 0x38 with USE_DHT20=1 and USE_SHT31=0. For a one-board
+  USB sensor check, use [SENSOR_BENCH.md](SENSOR_BENCH.md); turn SENSOR_BENCH_MODE off
+  before expecting ESP-NOW data at the Bridge.
   Light is raw ADC, motion is active-high digital; verify voltage before enabling either.
 - HEARTBEAT_INTERVAL_MS and SENSOR_INTERVAL_MS configure firmware periods (>=100 ms).
   Keep Gateway OFFLINE_TIMEOUT_S greater than the actual heartbeat period plus margin.

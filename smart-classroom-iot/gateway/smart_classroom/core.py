@@ -81,6 +81,9 @@ class SmartRoom:
             if values and payload['type'] == 'telemetry':
                 self._auto_control(values, state)
         # External publisher must be nonblocking; MQTT uses its bounded queue.
+        if payload['type'] == 'telemetry' and not getattr(self.settings, 'simulate', True):
+            LOG.info('RX device=%s seq=%s simulated=%s values=%s',
+                     name, payload['seq'], state['simulated'], values)
         if self.presence_publisher and online_transition:
             self.presence_publisher(name, True)
         if self.publisher:

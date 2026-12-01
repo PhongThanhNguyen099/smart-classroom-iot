@@ -54,6 +54,8 @@ class CommandService:
         self.room.store.save_command(item)
         packet = {'v': 1, 'type': 'command', 'id': item['id'], 'target': item['device'],
                   'method': item['method'], 'value': item['value']}
+        LOG.info('TX command=%s device=%s method=%s value=%s attempt=%s origin=%s',
+                 item['id'], item['device'], item['method'], item['value'], item['attempts'], item['origin'])
         try:
             self.room.command_sink(packet)
         except (OSError, RuntimeError, ValueError) as exc:
@@ -67,6 +69,8 @@ class CommandService:
         item.update(status=status, detail=detail, finished_at=utcnow())
         self.room.devices.get(item['device'], {})['last_command'] = deepcopy(item)
         self.room.store.save_command(item)
+        LOG.info('RESULT command=%s device=%s status=%s detail=%s',
+                 item['id'], item['device'], status, detail)
         if status == 'timeout':
             self.room.store.add(item['device'], 'command_timeout', 'No node ACK after retries', 'error', item)
         elif status in ('failed', 'rejected'):

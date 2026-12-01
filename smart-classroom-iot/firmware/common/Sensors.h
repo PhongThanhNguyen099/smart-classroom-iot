@@ -1,17 +1,18 @@
 #pragma once
 #include <Wire.h>
 #include "Protocol.h"
+#include "Dht20Reading.h"
 namespace Classroom {
-uint8_t crc8(const uint8_t *data,size_t len) {
-  uint8_t crc=0xff;
-  while(len--) {crc^=*data++;for(int i=0;i<8;i++) crc=(crc&0x80)?(crc<<1)^0x31:crc<<1;}
-  return crc;
-}
+uint32_t sensorPowerOn=0,lastDhtPoll=0;
+bool dhtStartPending=false,dhtStarted=false;
+const char *sensorReadStatus=SENSOR_DEMO?"demo":"disabled";
 void beginSensors() {
-#if USE_SHT31
+#if !SENSOR_DEMO && (USE_SHT31 || USE_DHT20)
   Wire.begin(I2C_SDA_PIN,I2C_SCL_PIN);
+  Wire.setClock(100000);
   Wire.setTimeOut(10); // Bound I2C transactions; conversion itself is asynchronous.
 #endif
+  sensorPowerOn=millis();
   if(LIGHT_PIN>=0) {pinMode(LIGHT_PIN,INPUT);analogReadResolution(12);}
   if(MOTION_PIN>=0) pinMode(MOTION_PIN,INPUT);
 }
@@ -19,6 +20,9 @@ bool sensorPending=false,shtStarted=false;
 uint32_t conversionStarted=0;
 void startSensorRead(uint32_t now) {
   sensorPending=true;conversionStarted=now;shtStarted=false;
+#if !SENSOR_DEMO && USE_DHT20
+  dhtStartPending=true;dhtStarted=false;sensorReadStatus="warming_up";
+#endif
 #if !SENSOR_DEMO && USE_SHT31
   Wire.beginTransmission(SHT31_ADDRESS);Wire.write(0x24);Wire.write(0x00);
   shtStarted=Wire.endTransmission()==0;
@@ -27,6 +31,40 @@ void startSensorRead(uint32_t now) {
 }
 bool pollSensorRead(JsonObject values,uint32_t now,uint32_t tick) {
   if(!sensorPending) return false;
+#if !SENSOR_DEMO && USE_DHT20
+  if(dhtStartPending) {
+    // The first request waits for sensor power-up without blocking radio/commands.
+    if(now-sensorPowerOn<100) return false;
+    dhtStartPending=false;
+    if(Wire.requestFrom(uint8_t(0x38),uint8_t(1))!=1) sensorReadStatus="no_response";
+    else {
+      uint8_t status=Wire.read();
+      if(status&0x80) sensorReadStatus="busy_before_request";
+      else if((status&0x18)!=0x18) sensorReadStatus="uncalibrated";
+      else {
+        Wire.beginTransmission(0x38);Wire.write(0xac);Wire.write(0x33);Wire.write(0x00);
+        dhtStarted=Wire.endTransmission()==0;
+        sensorReadStatus=dhtStarted?"measuring":"trigger_failed";
+        conversionStarted=millis();lastDhtPoll=conversionStarted;
+      }
+    }
+  }
+  if(dhtStarted) {
+    uint32_t elapsed=now-conversionStarted;
+    // millis() may advance inside the bounded I2C call above; poll next loop.
+    if(elapsed>0x7fffffff || elapsed<80 || now-lastDhtPoll<10) return false;
+    lastDhtPoll=now;
+    uint8_t data[7];
+    size_t count=Wire.requestFrom(uint8_t(0x38),uint8_t(7));
+    for(size_t i=0;i<count && i<sizeof(data);i++) data[i]=Wire.read();
+    float temperature,humidity;
+    Dht20Result result=decodeDht20(data,count,temperature,humidity);
+    if(result==Dht20Result::Busy && elapsed<250) return false;
+    sensorReadStatus=dht20ResultName(result);
+    if(result==Dht20Result::Ok) {values["temperature"]=temperature;values["humidity"]=humidity;}
+    dhtStarted=false;
+  }
+#endif
 #if !SENSOR_DEMO && USE_SHT31
   if(now-conversionStarted<16) return false;
 #endif

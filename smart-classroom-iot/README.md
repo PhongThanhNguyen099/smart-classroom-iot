@@ -63,6 +63,15 @@ bị ghi đè ở lần đo kế tiếp; chọn MANUAL để giữ. Mất Gatewa
 
 ## Firmware và phần cứng thật
 
+Quay demo hai bo với cảm biến thật và LED D13: xem [DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+Sau khi nạp đúng firmware, dùng `./scripts/run_hardware_demo.ps1 -SerialPort COM4`
+(local), thêm `-Cloud` khi .env đã có cấu hình CoreIOT. Kiểm tra trước khi quay bằng
+`.venv/Scripts/python.exe -B scripts/check_hardware_demo.py` (thêm `--cloud` để kiểm tra MQTT).
+
+Đo DHT20 + ánh sáng analog + PIR bằng **một bo Classroom và một dây USB**:
+xem [SENSOR_BENCH.md](docs/SENSOR_BENCH.md). Chế độ này in số đo qua Serial Monitor;
+đặt `SENSOR_BENCH_MODE=0` và nạp lại Classroom trước khi chạy Gateway qua Bridge.
+
 1. Xác minh đúng bo, onboard LED thường hay RGB, chân và điện áp tại
    [PIN_MAPPING.md](docs/PIN_MAPPING.md). Không suy GPIO từ nhãn D13.
 2. Cài PlatformIO theo [PLATFORMIO_BUILD.md](docs/PLATFORMIO_BUILD.md); core **3.0.7** và

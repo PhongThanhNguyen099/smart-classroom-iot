@@ -9,6 +9,7 @@
 #define SENSOR_INTERVAL_MS 2000
 #define LED_PIN_VERIFIED 0
 #define LED_PIN -1
+#define LED_STARTUP_CHECK 0
 #define RGB_LED_VERIFIED 0
 #define RGB_LED_PIN -1
 #define FAN_DRIVER_VERIFIED 0
@@ -16,5 +17,8 @@
 #define LIGHT_PIN -1
 #define MOTION_PIN -1
 #define USE_SHT31 0
+#define USE_DHT20 0
+#define SENSOR_BENCH_MODE 0
+#define SENSOR_SERIAL_DEBUG 0
 #define I2C_SDA_PIN -1
 #define I2C_SCL_PIN -1

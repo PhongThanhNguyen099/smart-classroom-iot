@@ -1,7 +1,8 @@
 # Technology mapping - two boards, no grading claims
 
-Implementation is not a grade. Hardware radio/LED/sensor and live tenant evidence are
-still absent. Exactly two boards are sufficient for the implemented bridge<->classroom
+Implementation is not a grade. User logs now demonstrate DHT20, analog light and PIR
+on Classroom. Hardware radio/LED and live tenant evidence are still pending. Exactly
+two boards are used for the implemented bridge<->classroom
 architecture; sensor and actuator functions belong to one physical child device.
 
 | Criterion | Current implementation | Evidence / readiness |

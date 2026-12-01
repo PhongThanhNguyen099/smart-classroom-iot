@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 const node = (tag, text = '', cls = '') => {const n = document.createElement(tag); n.textContent = text; n.className = cls; return n;};
 const fmt = value => value ? new Date(value).toLocaleString('vi-VN') : '—';
+const readingText = (key, value) => typeof value === 'number' && ['temperature','humidity'].includes(key) ? value.toFixed(2) : String(value);
 let currentPage = 'overview', devices = {}, historyRows = [], settingsLoaded = false, busy = false, eventQuery = '';
 let classroomDevice = 'classroom-node-01';
 const titles = {'overview':'Tổng quan phòng học','devices-page':'Thiết bị & điều khiển','monitoring':'Giám sát môi trường','events-page':'Nhật ký sự kiện','settings-page':'Cài đặt hệ thống'};
@@ -40,7 +41,7 @@ function deviceCard(id, state, controls) {
   if (state.capabilities) card.append(node('p', `Khả dụng: ${Object.keys(state.capabilities).filter(k => state.capabilities[k]).join(', ') || 'Chưa có cảm biến / đầu ra xác minh'}`));
   const readings = node('div', '', 'telemetry');
   for (const [key, value] of Object.entries(state.telemetry)) {
-    const r = node('div', '', 'reading'); r.append(node('small', key), node('span', String(value))); readings.append(r);
+    const r = node('div', '', 'reading'); r.append(node('small', key), node('span', readingText(key, value))); readings.append(r);
     if (state.stale_fields?.includes(key) || state.capabilities?.[key] === false) r.append(node('small', 'Dữ liệu cũ / chức năng không khả dụng'));
   }
   if (!readings.childNodes.length) readings.append(node('p', 'Đã có heartbeat, chưa có số đo.'));
@@ -122,8 +123,8 @@ async function refresh() {
     const entries = Object.entries(states), online = entries.filter(([,s]) => s.online).length;
     $('online').textContent = online; $('total').textContent = `${entries.length} thiết bị · ${entries.length-online} offline`;
     const sensor = entries.find(([,s]) => 'temperature' in s.telemetry);
-    $('temperature').textContent = sensor ? `${sensor[1].telemetry.temperature} °C` : '—';
-    $('humidity').textContent = sensor?.[1].telemetry.humidity !== undefined ? `${sensor[1].telemetry.humidity} %` : '—';
+    $('temperature').textContent = sensor ? `${readingText('temperature', sensor[1].telemetry.temperature)} °C` : '—';
+    $('humidity').textContent = sensor?.[1].telemetry.humidity !== undefined ? `${readingText('humidity', sensor[1].telemetry.humidity)} %` : '—';
     $('temperature-source').textContent = sensor ? `${sensor[0]} · ${sensor[1].demo_fields?.includes('temperature') ? 'mô phỏng' : 'phần cứng'}${sensor[1].online && !sensor[1].stale_fields?.includes('temperature') && sensor[1].capabilities?.temperature !== false ? '' : ' · dữ liệu cũ / không khả dụng'}` : 'Chưa có dữ liệu';
     $('active-events').textContent = allEvents.filter(e => e.severity !== 'info' && !e.resolved_at).length;
     for (const [id, controls] of [['devices',true],['overview-devices',false]]) $(id).replaceChildren(...(entries.length ? entries.map(([name,s]) => deviceCard(name,s,controls)) : [node('p','Chưa có thiết bị. Kiểm tra Serial hoặc chờ simulator khởi động.')]));

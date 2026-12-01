@@ -1,4 +1,89 @@
-# Executed software validation — 2026-11-09
+# PlatformIO firmware validation — 2026-12-01
+
+Both independent projects now compile successfully with the Arduino framework and
+the vendor yolo_uno board/variant. This supersedes the missing-toolchain blocker in
+the earlier records below. No board was uploaded or physically tested.
+
+| Executed check | Result |
+|---|---|
+| `pio run -d firmware/bridge -e bridge` | SUCCESS, 34.64 s after tool installation; ELF + firmware.bin |
+| `pio run -d firmware/classroom_node -e classroom_node` | SUCCESS, 50.96 s; ELF + firmware.bin |
+| `./smart-classroom-iot/scripts/build_firmware.ps1` from the parent workspace | Both builds SUCCESS (cached, 4.91 s / 5.58 s); helper exits 0 |
+| `pio project config -d firmware/bridge --json-output` | Resolved yolo_uno, Arduino, shared vendor variant, both USB CDC flags, monitor 115200 |
+| `pio project config -d firmware/classroom_node --json-output` | Same board/framework/USB settings, independent classroom_node environment |
+| Vendor SHA-256 verification | Both files match firmware/board_sources.json |
+| `.venv/Scripts/python.exe -B -m pytest -q -p no:cacheprovider --basetemp .pytest-platformio-tmp` | **68 passed in 11.75 s**; Gateway/dashboard/N06 regression unchanged |
+| `git diff --check` | No whitespace errors |
+
+Tooling: separate .venv-firmware, PlatformIO Core 6.1.18, pioarduino release 51.03.07
+(upstream platform manifest labels itself 51.3.6), Arduino core 3.0.7, matching IDF 5.1
+libraries, Xtensa ESP32-S3 GCC 12.2.0, ArduinoJson 7.2.1. Board and variant were imported
+unmodified from OhStem's linked example repository at commit
+de3864343c048cdf53f035c10a20d2dd785860d4; exact source URLs/checksums are recorded.
+
+| Default build | Static RAM | Application flash (partition limit) |
+|---|---|---|
+| bridge | 41,248 / 327,680 bytes (12.6%) | 911,053 / 3,342,336 bytes (27.3%) |
+| classroom_node | 42,232 / 327,680 bytes (12.9%) | 909,805 / 3,342,336 bytes (27.2%) |
+
+Builds use the existing default SENSOR_DEMO=1 / ACTUATOR_DEMO=1 configuration with
+all application pins disabled. Optional physical driver branches and actual modules
+are not claimed bench-tested. Source .ino/common firmware logic was preserved during
+this build migration; only C++ entry points/dependency configuration were added.
+
+Initial PlatformIO compilation exposed missing WiFi/Network include paths. The final
+entry points explicitly expose framework libraries to the dependency finder and use
+deep mode without SOC-guard preprocessing. Both projects then compiled and linked
+without changing radio callbacks, heartbeat, command routing or ACK logic. Nonfatal
+tool/core notices and the existing volatile-counter deprecation warning may appear;
+the final builds return exit 0. Sandbox package-cache/network access required approved
+execution permissions for tool installation and builds.
+
+Artifacts (ignored by Git): firmware/<role>/.pio/build/<environment>/firmware.bin,
+firmware.elf, bootloader.bin and partitions.bin. See PLATFORMIO_BUILD.md for build,
+independent upload, COM discovery and monitor commands. No hardware was flashed,
+and no live CoreIOT or recipient delivery was tested. Still verify actual board
+revision/8 MB profile/PSRAM, USB enumeration, both STA MACs/channel, available sensor
+and onboard LED mapping, visible outputs and real ESP-NOW ACK/offline/reconnect.
+
+## Earlier two-node migration validation — 2026-12-01 (before PlatformIO)
+
+Current topology: two boards (bridge + combined classroom); exactly one application
+child. No boards or live CoreIOT credentials were used. Original results below are
+historical and refer to the superseded three-role model.
+
+| Executed command / check | Result | Scope |
+|---|---|---|
+| `.venv/Scripts/python.exe -B -m pytest -q -p no:cacheprovider --basetemp .pytest-two-node-tmp` | **68 passed in 8.85 s** | Protocol, routing, simulator, events/SQLite/Flask, Serial and MQTT mocks; actual localhost HTTP runtime |
+| `.venv/Scripts/python.exe -B scripts/smoke_demo.py` | HTTP 200; 2 simulated boards; **1 child**; ACK success; 3 events; 6 history rows | In-process combined-node end-to-end software |
+| `node --check web/static/app.js` | Exit 0 | JavaScript syntax; no browser visual/DOM result claimed |
+| `.venv/Scripts/python.exe -B scripts/prepare_firmware.py` | bridge + classroom_node staged | Source packaging, not compilation |
+| `./scripts/build_firmware.ps1` | Stopped with explicit Arduino CLI/core/library prerequisite error | **Firmware build blocked**, no successful compilation claimed |
+| Tool discovery: arduino-cli, pio, platformio, g++, clang++, cl | None on PATH | Exact YoloUNO definition/toolchain and native C++ test unavailable |
+| `git diff --check` | No whitespace errors | Patch hygiene |
+
+The full suite includes 35 migrated existing cases and 33 additional cases for the
+combined topology: no extra cloud children, legacy local command aliases, one physical
+target, capabilities, missing optional sensors/fan, malformed heartbeat, sensor
+freshness, RGB ACK/state and shared LED behavior, physical/simulated MQTT names,
+mixed provenance guard, error/failure N06 filters, old-history preservation and
+worst-case packet sizes. A real localhost HTTP server plus simulator thread verifies
+202 acceptance, ACK completion, updated state and one-child history; it is still
+software simulation, not physical USB/radio or a remote MQTT broker.
+
+Windows sandbox access to default temporary directories caused permission errors
+during initial smoke/pytest discovery. Successful validation used approved execution
+permissions and an explicit workspace pytest basetemp. pytest.ini scopes collection
+to tests so unrelated temporary/cache directories are not scanned. No failing
+application assertion was reclassified as a pass.
+
+Still required: compile both sketches with core 3.0.7/ArduinoJson 7.2.1 and the verified
+YoloUNO profile; verify actual onboard LED/pixel pins and driver; record both MACs;
+bench-test ESP-NOW, sensor availability, visible LED/RGB, ACK/retry/offline/reconnect;
+perform browser visual/mobile QA; verify one real CoreIOT child, RPC, RuleChain and
+actual recipient notification delivery. No hardware/cloud score is claimed.
+
+## Historical software validation — 2026-11-09 (before migration)
 
 Environment: Windows PowerShell, Python 3.14.7 (64-bit), isolated `.venv`.
 Installed requirements-dev successfully after sandbox elevation was granted.

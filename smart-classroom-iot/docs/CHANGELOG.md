@@ -1,3 +1,22 @@
+# 2026-12-01 - PlatformIO build migration
+
+Added independent bridge/classroom_node PlatformIO projects with Arduino framework,
+shared pinned core/dependencies and unmodified OhStem sample board/variant with source
+commit/checksums. C++ entry points retain existing .ino logic and expose dependencies
+for LDF. Build helper now uses PlatformIO; Windows build/upload/monitor steps are in
+PLATFORMIO_BUILD.md. Both default firmware builds pass; 68 software tests still pass.
+No additional Gateway/CoreIOT/N06 runtime changes, upload, commit or push performed.
+
+## 2026-12-01 - two-node migration
+
+Bridge + classroom_node replace separate sensor/actuator roles. One classroom-node-01
+child combines sensing and controls; local legacy command aliases remain. Added
+capabilities/demo provenance, RGB, firmware error messages, mixed-output guard,
+expanded regression tests and migration contract. Flask routes, EventEngine and
+EventStore are unchanged. Firmware compile, hardware and live cloud remain unverified.
+
+## Historical implementation log (superseded topology)
+
 # Implementation file inventory
 
 All paths are relative to the project root. Existing package structure, Room-A / Room-B

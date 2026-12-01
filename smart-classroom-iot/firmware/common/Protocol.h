@@ -15,10 +15,10 @@
 
 namespace Classroom {
 constexpr size_t MAX_PACKET=250;
-constexpr uint32_t HEARTBEAT_MS=2000, OFFLINE_MS=15000;
+constexpr uint32_t HEARTBEAT_MS=HEARTBEAT_INTERVAL_MS, OFFLINE_MS=15000;
 uint8_t bridgeMac[6]=BRIDGE_MAC_BYTES;
-uint8_t sensorMac[6]=SENSOR_MAC_BYTES;
-uint8_t actuatorMac[6]=ACTUATOR_MAC_BYTES;
+uint8_t classroomMac[6]=CLASSROOM_MAC_BYTES;
+constexpr uint8_t CAP_TEMP=1,CAP_HUMIDITY=2,CAP_LIGHT=4,CAP_MOTION=8,CAP_LED=16,CAP_FAN=32,CAP_RGB=64;
 uint32_t sequence=0;
 bool configured(const uint8_t *mac) {
   uint8_t bits=0;for(int i=0;i<6;i++) bits|=mac[i];
@@ -33,6 +33,12 @@ bool validCommand(JsonDocument &doc) {
   if(!strcmp(method,"setMode")) {
     const char *mode=doc["value"] | "";return !strcmp(mode,"AUTO") || !strcmp(mode,"MANUAL");
   }
+  if(!strcmp(method,"setRgb")) {
+    if(!doc["value"].is<JsonArray>() || doc["value"].size()!=3) return false;
+    for(JsonVariant c:doc["value"].as<JsonArray>())
+      if(!c.is<int>() || c.as<int>()<0 || c.as<int>()>255) return false;
+    return true;
+  }
   return false;
 }
 void envelope(JsonDocument &doc,const char *device,const char *type,bool simulated) {
@@ -41,9 +47,16 @@ void envelope(JsonDocument &doc,const char *device,const char *type,bool simulat
 }
 bool validUplink(JsonDocument &doc) {
   const char *type=doc["type"] | "";
-  if(doc["v"].as<int>()!=1 || !validId(doc["device"] | "") ||
+  if(!doc["v"].is<int>() || doc["v"].as<int>()!=1 || !validId(doc["device"] | "") ||
      !doc["seq"].is<uint32_t>() || !doc["ts"].is<uint32_t>() || !doc["simulated"].is<bool>()) return false;
-  if(!strcmp(type,"heartbeat")) return true;
+  if(doc["cap"].isNull()!=doc["demo"].isNull()) return false;
+  if(!doc["cap"].isNull()) {
+    if(!doc["cap"].is<uint8_t>() || !doc["demo"].is<uint8_t>()) return false;
+    uint8_t cap=doc["cap"],demo=doc["demo"];
+    if(cap>127 || demo>127 || (demo&~cap) || (demo && !doc["simulated"].as<bool>())) return false;
+  }
+  if(!strcmp(type,"error")) return validId(doc["code"] | "");
+  if(!strcmp(type,"heartbeat")) return doc["telemetry"].isNull() || doc["telemetry"].is<JsonObject>();
   if(strcmp(type,"telemetry") && strcmp(type,"state") && strcmp(type,"ack")) return false;
   if(!doc["telemetry"].is<JsonObject>() || doc["telemetry"].size()==0) return false;
   if(!strcmp(type,"ack")) return validCommandId(doc["id"] | "") &&

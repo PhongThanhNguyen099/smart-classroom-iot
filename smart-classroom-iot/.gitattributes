@@ -1,0 +1,3 @@
+# Preserve the pinned upstream board/variant checksums across Windows checkouts.
+firmware/boards/yolo_uno.json text eol=lf
+firmware/variants/yolo_uno/pins_arduino.h text eol=lf

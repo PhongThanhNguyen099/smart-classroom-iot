@@ -1,46 +1,58 @@
-# Architecture
+# Architecture - two physical boards
 
-```mermaid
-flowchart TD
-    C[CoreIOT child devices / Dashboard / RuleChain / Notifications]
-    M[Gateway MQTT API worker]
-    G[Python SmartRoom: device manager + commands + event engine]
-    W[Flask dashboard / REST]
-    DB[(SQLite events / telemetry / commands / settings)]
-    S[USB Serial bounded NDJSON]
-    B[YoloUNO bridge]
-    N[Room-A sensor]
-    A[Room-B actuator]
-    X[Deterministic simulator]
-    C <--> M
-    M <--> G
-    W <--> G
-    G <--> DB
-    G <--> S
-    S <--> B
-    B <-->|ESP-NOW unicast| N
-    B <-->|ESP-NOW command / ACK| A
-    X <-->|same protocol| G
+```text
+CoreIOT (one classroom child, dashboard, RuleChain, notifications)
+    <-> ThingsBoard Gateway MQTT API
+Python SmartRoom <-> Flask dashboard / existing REST APIs
+    <-> SQLite events, telemetry, commands, settings
+    <-> bounded USB Serial NDJSON v1
+YoloUNO #1: bridge-node-01 (infrastructure, no synthetic child telemetry)
+    <-> same-channel unicast ESP-NOW / command ACK
+YoloUNO #2: classroom-node-01 (sensors + LED/RGB + optional safe fan)
 ```
 
-`core.py` retains the starter SmartRoom interface and coordinates state under RLock.
-`command_service.py` owns execution state, `event_engine.py` owns conditions;
-`storage.py` adds tables/columns without dropping starter events. `transports.py`
-contains interchangeable Simulator and SerialBridge. MQTT callbacks parse RPC and
-dispatch quickly; a bounded worker waits for MQTT PUBACK, never the network callback.
-Flask handlers accept commands and return immediately; the maintenance thread retries
-and times out commands at 250 ms intervals. Simulator runs at a configurable interval.
+`identity.py` owns stable IDs and legacy local input aliases. `core.py` retains the
+SmartRoom interface and RLock, but tracks one device with `type=combined`.
+`command_service.py` retains ACK/state matching, retries and persisted terminal results.
+`event_engine.py`, `storage.py` and all Flask routes remain unchanged. Only the UI's
+identity, combined controls, capability/provenance and freshness display were adapted.
+See TWO_NODE_INTEGRATION_CONTRACT.md for the additive state contract and old histories.
 
-Uptime is not wall time. Gateway uses UTC receive timestamps for SQLite/cloud and
-monotonic time for offline/deadlines. Device last telemetry is merged, heartbeats
-do not clear sensor readings. Web shows last-seen time and offline stale-data labels.
+Simulator models the bridge as transport infrastructure and exactly one combined node.
+A bridge outage stops forwarding; the node becomes offline after the normal timeout.
+Neither a bridge child nor separate sensor/actuator children are fabricated.
 
-Provenance has two dimensions: transport mode (`simulation` / `connected` Serial)
-and per-node `simulated`. A USB-connected ESP32 can still send demo values. Cloud
-simulation uses separate SIM-prefixed child names. Use separate DB files for demo
-and hardware runs. Never infer physical connection from simulated online status.
+Firmware targets: `bridge` and `classroom_node`. Both include shared MAC/payload/queue
+rules. Sensor sampling schedules an I2C conversion then polls after 16 ms, allowing
+command handling and radio polling between phases. I2C transaction timeout is 10 ms;
+this is cooperative bounded polling, not a hard real-time guarantee. Outputs are off
+at boot; verified ordinary LED or WS2812 RGB backend is optional. RGB uses the pinned
+ESP32 core driver; no assumed pin or installed external sensor library is needed.
 
-Reboot: pending commands become `interrupted`; prior conditions/history/settings
-remain. Devices must send fresh heartbeats to reappear in RAM. Firmware duplicate
-cache is volatile and bounded (32 IDs); commands are idempotent set operations.
-Single Gateway process only; no multiworker Flask server with independent device state.
+Each role is now an independent PlatformIO project with the Arduino framework.
+src/main.cpp includes its canonical .ino without changing runtime logic. A shared
+PlatformIO config pins dependencies and the official sample's yolo_uno board/variant;
+no Arduino IDE or source staging is required. See PLATFORMIO_BUILD.md.
+
+Heartbeat reports `cap` (currently available functions) and `demo` (which are simulated).
+Telemetry, ACK and state share the same physical identity. Node-level `simulated`
+is conservative and constant for a firmware configuration; per-function metadata
+allows real LED + demo sensor on the same node without unsafe demo automation.
+Full actuator state follows each new command; ACK includes only the requested field
+to remain below 250 bytes. Optional sensor failure removes availability without
+inventing readings. Last values remain in history with independent freshness times.
+
+Flask accepts commands (202), maintenance retries/times out every 250 ms, and only a
+matching node ACK establishes success. AUTO uses the same node's temperature and
+fan, falling back to LED when no fan is available. No sensor means no AUTO actions.
+The Gateway policy stops if the laptop stops; node retains the last output state.
+
+MQTT callbacks dispatch RPC quickly. A bounded publishing worker waits for PUBACK,
+registers one child and synchronizes attributes/telemetry. Simulation names have SIM-
+prefix. Reconnect registers the latest online child; offline history is kept locally
+without complete replay. Thresholds are local; cloud rules must be configured separately.
+
+Uptime is MCU monotonic time, not Unix time. Gateway adds receive UTC timestamps;
+offline/command deadlines use monotonic time. Restart interrupts pending commands,
+preserves database/history/settings, and waits for fresh radio messages. Volatile
+firmware cache holds 32 IDs; set operations are idempotent. Run one Gateway process.

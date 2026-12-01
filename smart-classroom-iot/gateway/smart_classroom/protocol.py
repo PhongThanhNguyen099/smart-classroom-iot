@@ -6,7 +6,11 @@ import re
 MAX_PACKET_BYTES = 250
 DEVICE = re.compile(r'^[A-Za-z0-9_-]{1,32}$')
 COMMAND_ID = re.compile(r'^[a-f0-9]{16}$')
-FIELDS = {'temperature', 'humidity', 'light', 'motion', 'led', 'fan', 'mode'}
+FIELDS = {'temperature', 'humidity', 'light', 'motion', 'led', 'fan', 'mode', 'rgb'}
+
+
+def valid_rgb(value):
+    return isinstance(value, list) and len(value) == 3 and all(type(c) is int and 0 <= c <= 255 for c in value)
 
 
 def validate_values(values):
@@ -17,6 +21,8 @@ def validate_values(values):
             valid = type(value) is bool
         elif key == 'mode':
             valid = isinstance(value, str) and value in ('AUTO', 'MANUAL')
+        elif key == 'rgb':
+            valid = valid_rgb(value)
         else:
             valid = type(value) in (int, float) and math.isfinite(value)
             if valid:
@@ -32,14 +38,24 @@ def validate(packet):
         raise ValueError('Expected protocol v=1 object')
     if not isinstance(packet.get('device'), str) or not DEVICE.fullmatch(packet['device']):
         raise ValueError('Invalid device ID')
-    if packet.get('type') not in ('telemetry', 'heartbeat', 'state', 'ack'):
+    if packet.get('type') not in ('telemetry', 'heartbeat', 'state', 'ack', 'error'):
         raise ValueError('Invalid message type')
     for field in ('seq', 'ts'):
         if type(packet.get(field)) is not int or not 0 <= packet[field] <= 0xffffffff:
             raise ValueError(f'Invalid {field}')
     if type(packet.get('simulated')) is not bool:
         raise ValueError('Explicit simulated flag required')
-    if packet['type'] in ('telemetry', 'state'):
+    if ('cap' in packet) != ('demo' in packet):
+        raise ValueError('cap and demo must be supplied together')
+    if 'cap' in packet:
+        if any(type(packet[k]) is not int or not 0 <= packet[k] <= 127 for k in ('cap', 'demo')):
+            raise ValueError('Invalid capability mask')
+        if packet['demo'] & ~packet['cap'] or (packet['demo'] and not packet['simulated']):
+            raise ValueError('Invalid demo capability mask')
+    if packet['type'] == 'error':
+        if not isinstance(packet.get('code'), str) or not DEVICE.fullmatch(packet['code']):
+            raise ValueError('Invalid error code')
+    if packet['type'] in ('telemetry', 'state') or 'telemetry' in packet:
         validate_values(packet.get('telemetry'))
     if packet['type'] == 'ack':
         if not isinstance(packet.get('id'), str) or not COMMAND_ID.fullmatch(packet['id']):
@@ -68,4 +84,6 @@ def command_value(method, value):
         return
     if method == 'setMode' and isinstance(value, str) and value in ('AUTO', 'MANUAL'):
         return
-    raise ValueError('Use setLed/setFan boolean or setMode AUTO/MANUAL')
+    if method == 'setRgb' and valid_rgb(value):
+        return
+    raise ValueError('Use setLed/setFan boolean, setMode AUTO/MANUAL or setRgb [r,g,b]')

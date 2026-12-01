@@ -1,12 +1,26 @@
-param([string]$Fqbn = 'esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=cdc')
+param(
+    [ValidateSet('all', 'bridge', 'classroom_node')][string]$Node = 'all',
+    [string]$PioExe = ''
+)
 $ErrorActionPreference = 'Stop'
-Set-Location (Split-Path $PSScriptRoot -Parent)
-if (-not (Get-Command arduino-cli -ErrorAction SilentlyContinue)) {
-    throw 'Install Arduino CLI, ESP32 core 3.0.7 and ArduinoJson 7.2.1 first. See docs/HARDWARE_SETUP.md.'
+$taskProjectRoot = Split-Path $PSScriptRoot -Parent
+if (-not $PioExe) {
+    $taskPioCommand = Get-Command pio -ErrorAction SilentlyContinue
+    if ($taskPioCommand) { $PioExe = $taskPioCommand.Source }
 }
-py scripts/prepare_firmware.py
-if ($LASTEXITCODE -ne 0) { throw 'Firmware staging failed' }
-foreach ($target in @('bridge','sensor_node','actuator_node')) {
-    arduino-cli compile --fqbn $Fqbn "build/arduino/$target"
-    if ($LASTEXITCODE -ne 0) { throw "Compile failed: $target" }
+if (-not $PioExe) {
+    foreach ($taskPioCandidate in @(
+        (Join-Path $taskProjectRoot '.venv-firmware/Scripts/platformio.exe'),
+        (Join-Path $env:USERPROFILE '.platformio/penv/Scripts/platformio.exe')
+    )) {
+        if (Test-Path -LiteralPath $taskPioCandidate) { $PioExe = $taskPioCandidate; break }
+    }
+}
+if (-not $PioExe) {
+    throw 'Install PlatformIO Core 6.1.18 or the VS Code extension. See docs/PLATFORMIO_BUILD.md.'
+}
+$taskTargets = if ($Node -eq 'all') { @('bridge', 'classroom_node') } else { @($Node) }
+foreach ($taskTarget in $taskTargets) {
+    & $PioExe run --project-dir (Join-Path $taskProjectRoot "firmware/$taskTarget") --environment $taskTarget
+    if ($LASTEXITCODE -ne 0) { throw "PlatformIO build failed: $taskTarget (exit $LASTEXITCODE)" }
 }

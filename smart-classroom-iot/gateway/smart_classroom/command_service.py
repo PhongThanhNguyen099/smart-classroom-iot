@@ -23,8 +23,11 @@ class CommandService:
     def submit(self, device, method, value, origin='web'):
         command_value(method, value)
         state = self.room.devices.get(device)
-        if not state or state['type'] != 'actuator':
+        if not state or state['type'] not in ('actuator', 'combined'):
             raise ValueError('Unknown actuator target')
+        output = {'setLed': 'led', 'setFan': 'fan', 'setRgb': 'rgb'}.get(method)
+        if output and not state.get('capabilities', {}).get(output):
+            raise ValueError(f'Output unavailable: {output}')
         if not state['online']:
             raise ValueError('Target is offline')
         if not self.room.command_sink:
@@ -66,6 +69,8 @@ class CommandService:
         self.room.store.save_command(item)
         if status == 'timeout':
             self.room.store.add(item['device'], 'command_timeout', 'No node ACK after retries', 'error', item)
+        elif status in ('failed', 'rejected'):
+            self.room.store.add(item['device'], 'command_failed', detail, 'error', item)
         for listener in self.listeners:
             try:
                 listener(deepcopy(item))
@@ -78,7 +83,7 @@ class CommandService:
             return False
         if packet['simulated'] != item['simulated']:
             return False
-        key = {'setLed': 'led', 'setFan': 'fan', 'setMode': 'mode'}[item['method']]
+        key = {'setLed': 'led', 'setFan': 'fan', 'setMode': 'mode', 'setRgb': 'rgb'}[item['method']]
         if packet['status'] == 'success' and packet['telemetry'].get(key) != item['value']:
             self.room.store.condition(item['device'], 'actuator_state_mismatch', True,
                                       'ACK does not match requested state', 'error', packet)
@@ -87,7 +92,10 @@ class CommandService:
             self.finish(item, packet['status'], 'Node ACK received')
             if item['status'] == 'success':
                 self.room.store.condition(item['device'], 'actuator_state_mismatch', False)
-                self.room.expected.setdefault(item['device'], {})[key] = item['value']
+                expected = self.room.expected.setdefault(item['device'], {})
+                if key in ('led', 'rgb'):
+                    expected.pop('rgb' if key == 'led' else 'led', None)
+                expected[key] = item['value']
         return True
 
     def tick(self):

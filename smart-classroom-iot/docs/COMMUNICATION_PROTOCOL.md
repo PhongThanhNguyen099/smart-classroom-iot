@@ -1,54 +1,65 @@
-# Communication protocol v1
+# Communication protocol v1 - combined node
 
-ESP-NOW payload and USB line: UTF-8 compact JSON, at most **250 bytes excluding LF**.
-CR is ignored, LF terminates a Serial record. Oversized records are discarded until
-the next LF. JSON values must be finite. Diagnostics start with `#` and are rejected
-by the Python decoder. Radio source MAC must match the configured node role.
+ESP-NOW payload and USB line are compact UTF-8 JSON, at most **250 bytes excluding LF**.
+CR is ignored, LF terminates a record. Oversized lines are discarded through the next
+LF. Diagnostics start with #. Bridge accepts only configured Classroom STA MAC and
+`device=classroom-node-01`; commands target this same ID. Bridge has infrastructure ID
+bridge-node-01, but emits no invented child-device telemetry.
 
-Telemetry example (schema, not a captured measurement):
+Every uplink has v=1, device, type, seq:uint32, ts:uint32 uptime milliseconds and
+simulated:boolean. The Gateway adds receive UTC timestamps. A 32-entry seq+uptime
+window drops duplicate uplinks; it is not cryptographic replay defense.
+
 ```json
-{"v":1,"device":"Room-A","type":"telemetry","seq":12,"ts":24000,"simulated":true,"telemetry":{"temperature":31.2,"humidity":64,"light":300,"motion":false}}
+{"v":1,"device":"classroom-node-01","type":"telemetry","seq":101,"ts":24000,"simulated":true,"telemetry":{"temperature":29.5,"humidity":65}}
 ```
 
-`seq` and `ts` are uint32; timestamp is MCU uptime milliseconds, not Unix time.
-IDs match `[A-Za-z0-9_-]{1,32}`. Types: telemetry, state, heartbeat, ack. Explicit
-boolean `simulated` is mandatory. Gateway timestamps receipt in UTC. A bounded window
-of 32 sequence+uptime tuples drops retransmissions. This is not a cryptographic replay defense.
-Heartbeat may omit telemetry; state/telemetry/ack require a nonempty telemetry map.
+Types: telemetry, heartbeat, state, ack, error. State/telemetry/ACK require nonempty
+telemetry objects; optional telemetry on heartbeat is validated too. Values allowed:
+temperature -40..125 deg C, humidity 0..100 %, light 0..1000000 (demo/raw ADC, not calibrated
+lux), motion/led/fan booleans, mode AUTO/MANUAL, rgb exactly three integers 0..255.
+No unknown fields within telemetry or NaN/Infinity. Sensor and output messages are
+separate to fit the radio cap; Gateway merges them under one identity.
 
-Allowed values: temperature -40..125 °C, humidity 0..100 %, light 0..1000000
-(demo or raw ADC, never assume lux), motion/led/fan booleans, mode AUTO/MANUAL.
-No unknown telemetry keys. A hardware driver with no valid readings sends heartbeat
-only; missing values are not replaced with samples.
-
-Downlink:
 ```json
-{"v":1,"type":"command","id":"0123456789abcdef","target":"Room-B","method":"setFan","value":true}
+{"v":1,"device":"classroom-node-01","type":"heartbeat","seq":102,"ts":24001,"simulated":true,"cap":31,"demo":15}
 ```
 
-Methods: setLed/setFan with JSON boolean, setMode with AUTO or MANUAL.
-IDs are 16 lowercase hex digits. Gateway permits one in-flight command per actuator.
-Serial write and ESP-NOW send status do not establish execution success.
+cap/demo are paired integers 0..127. Bits: temperature=1, humidity=2, light=4, motion=8,
+led=16, fan=32, rgb=64. cap means currently available; demo is a subset, indicating
+which functions are simulated. Example above: demo sensors + physical LED. Capabilities
+update on sensor failure; the node still sends heartbeats when no sensor is present.
+Node simulated=true conservatively means demo sensor or output mode is configured;
+it is stable across driver failure. A physical-only node has simulated=false and demo=0.
+No missing measurement is synthesized unless SENSOR_DEMO was explicitly enabled.
 
-ACK:
 ```json
-{"v":1,"device":"Room-B","type":"ack","seq":9,"ts":18000,"simulated":true,"id":"0123456789abcdef","status":"success","telemetry":{"led":false,"fan":true,"mode":"MANUAL"}}
+{"v":1,"type":"command","id":"0123456789abcdef","target":"classroom-node-01","method":"setLed","value":true}
 ```
 
-Gateway requires matching target, ID, provenance and requested state for success.
-ACK status rejected is terminal; inconsistent success state becomes failed + event.
-Late ACK after timeout cannot change the recorded terminal result. Timeout means
-execution unconfirmed, including when the node applied a command but all ACKs were lost.
-Restart marks pending commands interrupted. Retry defaults: 2 seconds, 2 retries
-(3 total sends). Same ID is reused. Firmware stores 32 command results and replays
-the original ACK on duplicate, without changing GPIO again. Cache expires by eviction
-or reboot. No toggle/increment methods; set operations are idempotent across reboot.
+Methods: setLed/setFan boolean, setMode AUTO/MANUAL, setRgb [r,g,b]. IDs are 16 lowercase
+hex digits. One command per node may be in flight. Legacy input aliases exist only
+at local API entry, never as extra radio/cloud identities.
 
-Radio sends use same-channel unicast, up to three MAC-delivery attempts. Command
-application ACK and Gateway timeout/retry provide the next layer. Telemetry uses
-MAC retries and subsequent periodic samples, without durable radio buffering.
-Unencrypted MAC allowlisting is only appropriate to this trusted lab demo; no claim
-of production authentication/encryption. Channel mismatch cannot be fixed by retries.
+```json
+{"v":1,"device":"classroom-node-01","type":"ack","seq":103,"ts":24002,"simulated":true,"id":"0123456789abcdef","status":"success","telemetry":{"led":true}}
+```
 
-ESP-NOW constraint and callback queue design follow
-[Espressif ESP-NOW documentation](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/network/esp_now.html).
+ACK carries the requested field and status success/rejected. Gateway correlates ID,
+device, provenance and requested value. A mismatch becomes failed, never success.
+Node publishes full available actuator state after execution; periodic state also
+repairs missed state messages. RGB and LED control the same onboard indicator.
+Malformed/unknown commands are dropped; valid commands to unavailable outputs receive
+rejected ACK. error uplinks use a bounded code, e.g. sensor_unavailable, for diagnostics.
+
+Retry defaults: Gateway 2 seconds per attempt, 3 total sends, same ID. Firmware caches 32 command result
+snapshots and replies to duplicates without applying GPIO again; cache is volatile.
+Late ACK after timeout cannot change the terminal result. Timeout means execution
+unconfirmed (it may already have happened). Restart marks pending commands interrupted.
+Set operations are idempotent; exactly-once delivery across reboot is not claimed.
+
+Radio uses same-channel unicast and up to three MAC-delivery attempts. Wi-Fi callbacks
+only copy bounded frames into queues; JSON, sensor reads and output handling run in
+loop(). No encryption or secure provisioning is claimed; trusted lab only. Packet size
+checks occur before transmit; tests include maximum seq/uptime and RGB ACK sizes.
+Reference: [ESP-NOW](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/network/esp_now.html).

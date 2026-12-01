@@ -1,17 +1,17 @@
-# Gateway MQTT API contract
+# Gateway MQTT API contract - one combined classroom child
 
-Checked against official ThingsBoard documentation on 2026-11-09. This does not
+Original API review: 2026-11-09; two-node migration: 2026-12-01. This does not
 establish the course CoreIOT version; validate the examples against that tenant.
 MQTT 3.1.1, access token username, QoS 1, paho callback API v2; TLS verified by default.
 
 | Topic | Direction | Example schema |
 |---|---|---|
-| v1/gateway/connect | publish | `{"device":"Room-A","type":"SmartClassroomNode"}` |
-| v1/gateway/disconnect | publish | `{"device":"Room-A"}` |
-| v1/gateway/telemetry | publish | `{"Room-A":[{"ts":1794000000000,"values":{"temperature":30,"simulated":false,"online":true}}]}` |
-| v1/gateway/attributes | publish | `{"Room-A":{"role":"sensor","simulated":false,"protocolVersion":1,"transport":"esp-now-serial"}}` |
-| v1/gateway/rpc | subscribe | `{"device":"Room-B","data":{"id":5,"method":"setFan","params":true}}` |
-| v1/gateway/rpc | publish | `{"device":"Room-B","id":5,"data":{"success":true,"status":"success","commandId":"0123456789abcdef","simulated":false}}` |
+| v1/gateway/connect | publish | `{"device":"classroom-node-01","type":"SmartClassroomNode"}` |
+| v1/gateway/disconnect | publish | `{"device":"classroom-node-01"}` |
+| v1/gateway/telemetry | publish | `{"classroom-node-01":[{"ts":1794000000000,"values":{"temperature":30,"simulated":false,"online":true}}]}` |
+| v1/gateway/attributes | publish | `{"classroom-node-01":{"role":"combined","simulated":false,"protocolVersion":1,"transport":"esp-now-serial"}}` |
+| v1/gateway/rpc | subscribe | `{"device":"classroom-node-01","data":{"id":5,"method":"setFan","params":true}}` |
+| v1/gateway/rpc | publish | `{"device":"classroom-node-01","id":5,"data":{"success":true,"status":"success","commandId":"0123456789abcdef","simulated":false}}` |
 
 Examples are illustrative. `ts` on cloud telemetry is Gateway receive Unix milliseconds,
 not MCU uptime. Gateway connects each child, waits for PUBACK in a separate publishing
@@ -44,3 +44,13 @@ Sources: [Connection/topics](https://thingsboard.io/docs/reference/gateway-api/o
 [attributes](https://thingsboard.io/docs/reference/gateway-api/attributes/),
 [RPC request/reply](https://thingsboard.io/docs/reference/gateway-api/rpc/),
 [Paho client](https://eclipse.dev/paho/files/paho.mqtt.python/html/client.html).
+
+## Two-node identity and metadata
+
+Exactly one child, classroom-node-01 (SIM-classroom-node-01 in laptop simulation).
+Bridge is infrastructure; no fake sensor/actuator children. Attributes include
+role=combined, capabilities and demoFields. The latter two are refreshed when they
+change, and included in cloud telemetry. On serial mixed/demo firmware inspect those
+fields; the SIM prefix describes laptop simulation, not every possible demo sensor.
+setRgb supports [r,g,b] or {value:[r,g,b]}; setLed/setFan/setMode schemas are unchanged.
+Local legacy aliases do not create cloud aliases; update old cloud widget targets.

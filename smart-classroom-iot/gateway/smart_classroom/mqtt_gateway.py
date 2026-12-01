@@ -5,6 +5,7 @@ import queue
 import threading
 import time
 from .command_service import FINAL
+from .identity import CLASSROOM_ID
 
 LOG = logging.getLogger(__name__)
 
@@ -23,6 +24,7 @@ class CoreIOTGateway:
         self.client.on_disconnect = self.on_disconnect
         self.client.on_message = self.on_message
         self.connected_names = set()
+        self.child_attributes = {}
         self.status = 'disconnected'
         self.dropped = 0
         self.jobs = queue.Queue(500)
@@ -40,7 +42,9 @@ class CoreIOTGateway:
         if self.settings.simulate:
             if not isinstance(name, str) or not name.startswith('SIM-'):
                 raise ValueError('Simulated child names require SIM- prefix')
-            return name[4:]
+            name = name[4:]
+        if name != CLASSROOM_ID:
+            raise ValueError('Unknown classroom child')
         return name
 
     def enqueue(self, job):
@@ -89,12 +93,14 @@ class CoreIOTGateway:
             return
         # Called only by the publishing worker, never inside paho's network callback.
         self.publish('v1/gateway/connect', {'device': name, 'type': 'SmartClassroomNode'})
-        self.connected_names.add(name)
         state = self.room.snapshot().get(device, {})
         self.publish('v1/gateway/attributes', {name: {
             'simulated': state.get('simulated', self.settings.simulate),
             'transport': 'simulation' if self.settings.simulate else 'esp-now-serial',
-            'role': state.get('type', 'unknown'), 'protocolVersion': 1}})
+            'role': state.get('type', 'unknown'), 'protocolVersion': 1,
+            'capabilities': state.get('capabilities', {}), 'demoFields': state.get('demo_fields', [])}})
+        self.child_attributes[name] = (state.get('capabilities', {}), state.get('demo_fields', []))
+        self.connected_names.add(name)
 
     def process(self, job):
         if not self.client.is_connected():
@@ -106,6 +112,12 @@ class CoreIOTGateway:
             return
         self.register(device)
         if kind == 'telemetry':
+            fields = values.get('values', {})
+            attributes = (fields.get('capabilities', {}), fields.get('demoFields', []))
+            if self.child_attributes.get(self.name(device)) != attributes:
+                self.publish('v1/gateway/attributes', {self.name(device): {
+                    'capabilities': attributes[0], 'demoFields': attributes[1]}})
+                self.child_attributes[self.name(device)] = attributes
             self.publish('v1/gateway/telemetry', {self.name(device): [values]})
         elif kind == 'presence' and not values:
             self.publish('v1/gateway/disconnect', {'device': self.name(device)})
@@ -117,6 +129,7 @@ class CoreIOTGateway:
             return
         self.status = 'connected'
         self.connected_names.clear()
+        self.child_attributes.clear()
         client.subscribe('v1/gateway/rpc', qos=1)
         for name, state in self.room.snapshot().items():
             if state['online']:
@@ -126,9 +139,13 @@ class CoreIOTGateway:
     def on_disconnect(self, client, userdata, disconnect_flags, reason_code, properties=None):
         self.status = 'disconnected'
         self.connected_names.clear()
+        self.child_attributes.clear()
 
     def telemetry(self, device, values):
-        self.enqueue(('telemetry', device, {'ts': int(time.time() * 1000), 'values': values}))
+        state = self.room.snapshot().get(device, {})
+        self.enqueue(('telemetry', device, {'ts': int(time.time() * 1000), 'values': {
+            **values, 'capabilities': state.get('capabilities', {}),
+            'demoFields': state.get('demo_fields', [])}}))
 
     def presence(self, device, online):
         self.enqueue(('presence', device, online))

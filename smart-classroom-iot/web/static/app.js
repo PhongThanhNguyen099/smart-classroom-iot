@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 const node = (tag, text = '', cls = '') => {const n = document.createElement(tag); n.textContent = text; n.className = cls; return n;};
 const fmt = value => value ? new Date(value).toLocaleString('vi-VN') : '—';
 let currentPage = 'overview', devices = {}, historyRows = [], settingsLoaded = false, busy = false, eventQuery = '';
+let classroomDevice = 'classroom-node-01';
 const titles = {'overview':'Tổng quan phòng học','devices-page':'Thiết bị & điều khiển','monitoring':'Giám sát môi trường','events-page':'Nhật ký sự kiện','settings-page':'Cài đặt hệ thống'};
 
 async function api(path, body) {
@@ -32,23 +33,28 @@ async function send(device, method, value) {
 function deviceCard(id, state, controls) {
   const card = node('article', '', 'device');
   const top = node('div', '', 'device-top'), title = node('div');
-  title.append(node('h3', id), node('small', state.type === 'actuator' ? 'CONTROL NODE' : 'SENSOR NODE', 'muted'));
+  title.append(node('h3', id), node('small', state.type === 'combined' ? 'SENSOR + CONTROL NODE' : state.type === 'actuator' ? 'CONTROL NODE' : 'SENSOR NODE', 'muted'));
   top.append(title, node('span', state.online ? '● Online' : '● Offline', `badge ${state.online ? '' : 'warning'}`));
   card.append(top, node('span', state.simulated ? 'MÔ PHỎNG / TRẠNG THÁI LOGIC' : 'NODE PHẦN CỨNG', `badge ${state.simulated ? 'warning' : ''}`));
+  if (state.demo_fields?.length) card.append(node('small', `Chức năng demo: ${state.demo_fields.join(', ')}`));
+  if (state.capabilities) card.append(node('p', `Khả dụng: ${Object.keys(state.capabilities).filter(k => state.capabilities[k]).join(', ') || 'Chưa có cảm biến / đầu ra xác minh'}`));
   const readings = node('div', '', 'telemetry');
   for (const [key, value] of Object.entries(state.telemetry)) {
     const r = node('div', '', 'reading'); r.append(node('small', key), node('span', String(value))); readings.append(r);
+    if (state.stale_fields?.includes(key) || state.capabilities?.[key] === false) r.append(node('small', 'Dữ liệu cũ / chức năng không khả dụng'));
   }
   if (!readings.childNodes.length) readings.append(node('p', 'Đã có heartbeat, chưa có số đo.'));
   card.append(readings, node('p', `Lần cuối: ${fmt(state.last_seen_iso)}`));
   if (state.last_command) card.append(node('p', `Lệnh gần nhất: ${state.last_command.status}`));
-  if (controls && state.type === 'actuator') {
+  if (controls && ['actuator','combined'].includes(state.type)) {
     const row = node('div', '', 'button-row');
     for (const [method, label] of [['setLed','LED'],['setFan','Quạt']]) for (const val of [true, false]) {
+      if (state.capabilities?.[method === 'setLed' ? 'led' : 'fan'] === false) continue;
       const btn = node('button', `${label} ${val ? 'Bật' : 'Tắt'}`, val ? '' : 'secondary');
       btn.disabled = !state.online; btn.onclick = () => send(id, method, val); row.append(btn);
     }
     for (const mode of ['AUTO','MANUAL']) {const btn = node('button', mode, 'secondary'); btn.disabled = !state.online; btn.onclick = () => send(id, 'setMode', mode); row.append(btn);}
+    if (state.capabilities?.rgb) {const label = node('label', 'RGB '), input = node('input'); input.type = 'color'; input.value = '#101010'; input.disabled = !state.online; input.onchange = () => send(id, 'setRgb', [1,3,5].map(i => parseInt(input.value.slice(i,i+2),16))); label.append(input); row.append(label);}
     card.append(row);
   }
   return card;
@@ -95,7 +101,7 @@ function chart(id, field, rows, color) {
   ctx.fillStyle = '#91a0b5'; ctx.fillText(new Date(start).toLocaleTimeString('vi-VN'),left,height-10); ctx.textAlign = 'right'; ctx.fillText(new Date(end).toLocaleTimeString('vi-VN'),right,height-10);
 }
 function drawAll() {
-  chart('overview-chart','temperature',historyRows.filter(r => r.device === 'Room-A'),'#70e2bd');
+  chart('overview-chart','temperature',historyRows.filter(r => r.device === classroomDevice),'#70e2bd');
   const selected = historyRows.filter(r => r.device === $('history-device').value);
   chart('temp-chart','temperature',selected,'#70e2bd'); chart('humidity-chart','humidity',selected,'#73acff'); chart('light-chart','light',selected,'#f4c474');
 }
@@ -105,10 +111,11 @@ async function refresh() {
     const [states,status,allEvents,filtered,commands,history] = await Promise.all([
       api('/api/state'),api('/api/status'),api('/api/events?limit=500'),api('/api/events?limit=500'+eventQuery),api('/api/commands'),api('/api/history?limit=600')]);
     devices = states; historyRows = history;
+    classroomDevice = status.classroom_device || classroomDevice;
     $('error').hidden = true;
     $('updated').textContent = 'Cập nhật ' + new Date().toLocaleTimeString('vi-VN');
     $('mqtt-status').textContent = `CoreIOT: ${status.mqtt} · bỏ ${status.mqtt_dropped} gói`;
-    $('transport-status').textContent = `Transport: ${status.transport}`;
+    $('transport-status').textContent = `Transport: ${status.transport} · Bridge: ${status.bridge?.online ? 'online' : 'offline'}`;
     $('mode-banner').textContent = status.simulation ? 'CHẾ ĐỘ MÔ PHỎNG · Các số đo và ACK được tạo bởi phần mềm. Đây không phải bằng chứng kiểm thử phần cứng.' : 'CHẾ ĐỘ SERIAL · Xem nhãn từng node để phân biệt dữ liệu demo trong firmware và dữ liệu phần cứng. ACK xác nhận trạng thái node, chưa đo phản hồi vật lý của tải.';
     $('mode-banner').classList.toggle('hardware', !status.simulation);
     $('simulation-controls').hidden = !status.simulation;
@@ -117,7 +124,7 @@ async function refresh() {
     const sensor = entries.find(([,s]) => 'temperature' in s.telemetry);
     $('temperature').textContent = sensor ? `${sensor[1].telemetry.temperature} °C` : '—';
     $('humidity').textContent = sensor?.[1].telemetry.humidity !== undefined ? `${sensor[1].telemetry.humidity} %` : '—';
-    $('temperature-source').textContent = sensor ? `${sensor[0]} · ${sensor[1].simulated ? 'mô phỏng' : 'phần cứng'}${sensor[1].online ? '' : ' · dữ liệu cũ / offline'}` : 'Chưa có dữ liệu';
+    $('temperature-source').textContent = sensor ? `${sensor[0]} · ${sensor[1].demo_fields?.includes('temperature') ? 'mô phỏng' : 'phần cứng'}${sensor[1].online && !sensor[1].stale_fields?.includes('temperature') && sensor[1].capabilities?.temperature !== false ? '' : ' · dữ liệu cũ / không khả dụng'}` : 'Chưa có dữ liệu';
     $('active-events').textContent = allEvents.filter(e => e.severity !== 'info' && !e.resolved_at).length;
     for (const [id, controls] of [['devices',true],['overview-devices',false]]) $(id).replaceChildren(...(entries.length ? entries.map(([name,s]) => deviceCard(name,s,controls)) : [node('p','Chưa có thiết bị. Kiểm tra Serial hoặc chờ simulator khởi động.')]));
     $('recent-events').replaceChildren(...(allEvents.length ? allEvents.slice(0,4).map(e => {const row = node('div','','event-item'), content = node('div'); content.append(node('p',e.message),node('small',`${e.device} · ${fmt(e.timestamp)}`)); row.append(node('span','','event-mark'),content); return row;}) : [node('p','Chưa có sự kiện.')]));

@@ -1,65 +1,63 @@
-# CoreIOT setup — manual tenant validation required
+# CoreIOT - one combined child, manual tenant validation required
 
-No endpoint, Gateway token, tenant version or notification access was supplied.
-The implementation follows the official ThingsBoard API; actual CoreIOT compatibility
-must be checked on the course server. These are instructions, not successful results.
+No endpoint, token, tenant version or notification channel was supplied. Software is
+checked with MQTT mocks; no live synchronization, RuleChain or delivery is claimed.
+The Gateway entity and its child have distinct meanings: one laptop Gateway plus one
+physical classroom child, behind a bridge that is infrastructure (not a second child).
 
-1. Record CoreIOT URL/version/edition, tenant permissions, MQTT endpoint, supported
-   port, TLS CA requirements, Gateway feature and notification channels. Do not put
-   credentials or recipient details in screenshots/source control.
-2. In Devices, add `Smart-Classroom-Gateway`. Enable **Is gateway**. Leave device
-   overwrite options unchanged unless tenant setup requires them. Copy access token
-   locally into `.env`. Confirm this is the Gateway credential, not a child token.
-3. Set MQTT_HOST, MQTT_PORT, MQTT_TLS_ENABLED, MQTT_GATEWAY_TOKEN and MQTT_ENABLED=true.
-   TLS with verified certificates is default (8883). If the course explicitly provides
-   a plaintext lab broker, use its specified port/TLS settings only on the trusted lab
-   network. Do not disable certificate validation to work around trust errors.
-4. First use simulation only with explicit `MQTT_ALLOW_SIMULATION=true`. Start Gateway.
-   Look for MQTT connected in `/api/status`. Cloud child names are `SIM-Room-A` and
-   `SIM-Room-B`, distinct from physical runs. In Devices, confirm two separate child
-   entities and their Gateway relationship. This is the first T15 evidence gate.
-5. Open each child's Latest Telemetry. Verify timestamps, `simulated=true`, `online`,
-   environmental fields only on Room-A, led/fan/mode on Room-B. Attributes include
-   role, transport, protocolVersion and simulated. Capture names and separate series.
-6. Create/confirm Device Profile `SmartClassroomNode`. If CoreIOT calls it a template,
-   use the equivalent UI for the installed version. Set default RuleChain from
-   [RULECHAIN_SETUP.md](RULECHAIN_SETUP.md) after checking tenant permissions.
-7. Create dashboard `Smart Classroom`. Add entity aliases for each child (not both
-   assigned to Gateway). Add latest-value cards (temperature °C, humidity %, online,
-   led/fan/mode), timeseries (temperature/humidity), alarms table and RPC controls.
-   For demo, show a prominent SIMULATED label. Use entity-specific data keys.
-8. Configure control widget target alias to Room-B. RPC methods `setLed`, `setFan`:
-   JSON boolean, or `{"value":true}`. Mode RPC `setMode` params `"AUTO"` / `"MANUAL"`
-   or `{"value":"AUTO"}`. Two-way RPC timeout should exceed
-   `(COMMAND_RETRIES+1)*COMMAND_TIMEOUT_S + network margin`; use 15–20 s for defaults.
-   Gateway response success is issued only after matching ACK.
-9. Use the two-way RPC debug/test widget or server UI to send setLed=true. Verify
-   command ID locally, ACK success, updated cloud state and response. Switch a node
-   offline / drop ACK to verify false + timeout instead of optimistic success.
-10. Configure RuleChain and notification recipient/channel. Trigger and capture real
-    delivery as described in the RuleChain guide. An alarm card alone does not prove T13.
-11. Repeat with SIMULATION_MODE=false, new `data/hardware.sqlite3`, real MAC/pin mapping
-    and SENSOR_DEMO=0. Confirm Room-A / Room-B appear separately without SIM prefix;
-    inspect per-node simulated field (logical/mixed outputs remain demo).
-12. Restart Gateway/network and verify child re-registration, telemetry and control.
-    Collect test records, exports with secrets redacted, and recipient delivery proof.
+1. Record actual tenant URL/version/edition, Gateway API availability, MQTT host/port,
+   TLS CA and permissions. Add Smart-Classroom-Gateway with Is gateway enabled; copy
+   its token locally into .env, never into source/screenshots.
+2. Existing configuration keys are unchanged: MQTT_ENABLED, MQTT_HOST, MQTT_PORT,
+   MQTT_TLS_ENABLED, MQTT_GATEWAY_TOKEN, MQTT_CLIENT_ID. TLS certificate verification
+   is enabled by default. Only use a plaintext lab endpoint if the course specifies it.
+3. Laptop simulation requires SIMULATION_MODE=true and MQTT_ALLOW_SIMULATION=true.
+   Run Gateway; verify `/api/status` mqtt=connected. Exactly one child named
+   **SIM-classroom-node-01** should register via v1/gateway/connect, type SmartClassroomNode.
+   No SIM-Room-A, SIM-Room-B or bridge-node-01 children should be newly created.
+4. In this child's Latest Telemetry verify environmental values and led/fan/mode/rgb
+   share one entity, with correct receive timestamps, online, simulated and demoFields.
+   Attributes include role=combined, transport, protocolVersion=1, capabilities and
+   demoFields. Capabilities update after unavailable sensors/outputs change. Demo flags
+   distinguish sensor demo from real outputs on a mixed node.
+5. Create/confirm SmartClassroomNode Device Profile (or template equivalent). Add one
+   dashboard alias for this child, not separate sensor/actuator aliases or the Gateway.
+   Add temperature/humidity/time-series/online, LED/mode, alarms and supported controls.
+   Show demo labels and capabilities; hide physical fan control if no safe driver exists.
+6. Target the **same child alias** for two-way RPC: setLed params true/false or
+   {"value":true}; setMode params "MANUAL"/"AUTO" or {"value":"MANUAL"}.
+   Optional setRgb params [16,0,0] or {"value":[16,0,0]}. setFan is available only when
+   advertised (demo or verified driver). Use timeout 15-20 s with default retry settings.
+7. Send setMode=MANUAL, then setLed=true/false. Correlate local command ID, pending->ACK
+   success, cloud RPC result.success and updated state. A 202 local response only means
+   acceptance. Drop ACK in simulation to verify result.status=timeout, success=false.
+8. Configure same-child alarm RuleChain and available notification channel using
+   RULECHAIN_SETUP.md. Capture actual debug trace, exported dashboard/chain and recipient
+   delivery; local SQLite events and mocks do not prove server execution or T13.
+9. Repeat with two real boards, SIMULATION_MODE=false and a fresh hardware DB. The
+   child is **classroom-node-01** (no SIM prefix). Set SENSOR_DEMO=0 for real sensing or
+   no-sensor operation and ACTUATOR_DEMO=0 after verifying onboard LED. Per-function
+   metadata must match actual hardware. No available sensor means no real environmental
+   measurement claim; still test real radio, heartbeat, LED and ACK.
+10. Verify unplug/replug node, USB reconnect, broker restart and Gateway restart.
+    Confirm offline alarm, recovery, one child re-registration and renewed LED RPC.
+    Record board inventory, logs, visible LED video and matching UTC IDs/timestamps.
 
-## Troubleshooting
+Existing Room-A/Room-B cloud dashboard aliases must be changed; the Gateway does not
+delete old tenant entities or rewrite their history. No fake independent sensor and
+actuator children are created. See TWO_NODE_INTEGRATION_CONTRACT.md.
 
-| Symptom | Checks |
+| Symptom | Check |
 |---|---|
-| MQTT failed | Exact broker host (no https:// prefix), TLS/port/token, tenant Gateway flag |
-| Certificate error | Correct system time, trusted CA chain, broker hostname; keep verification |
-| No children | Gateway API supported, correct token, PUBACK errors, child creation permissions |
-| Wrong profile | `SmartClassroomNode` exists; confirm type mapping on installed version |
-| RPC times out | Child connected, correct alias/SIM prefix, params bool, node online, ACK path |
-| Local works, cloud stale | `/api/status` MQTT state and dropped counter, queue/broker permissions |
-| No notifications | Tenant SMTP/channel config, recipient, notification rule enabled, actual delivery log |
+| No child | Gateway token/flag, server Gateway API support, connect PUBACK, creation permission |
+| MQTT/TLS failure | Exact host/port, CA chain/time, Gateway token (not child token) |
+| RPC rejected/timed out | New child alias/SIM prefix, capability, MANUAL mode, serial/radio/ACK path |
+| Local data current/cloud stale | MQTT state, dropped counter, broker permissions/reconnect |
+| Missing notification | Actual channel config, rule recipient, Created transition and delivery log |
 
-The cloud publisher has a bounded queue and drops jobs while disconnected; SQLite
-retains local history. Reconnect publishes the latest online states, not the complete
-offline history. QoS 1 PUBACK is a transport acknowledgement, not grading evidence.
-
-References: [Gateway overview](https://thingsboard.io/docs/reference/gateway-api/overview/),
+Queue is bounded at 500 jobs. Disconnected/overflow jobs increment mqtt_dropped; full
+history remains local. Reconnect sends current online state, not complete historical
+replay. PUBACK proves broker receipt, not application execution or grading completion.
+References: [Gateway API](https://thingsboard.io/docs/reference/gateway-api/overview/),
 [telemetry](https://thingsboard.io/docs/reference/gateway-api/telemetry/),
 [RPC](https://thingsboard.io/docs/reference/gateway-api/rpc/).

@@ -1,5 +1,7 @@
 # RuleChain, automation and delivered notifications
 
+One combined child: classroom-node-01, or SIM-classroom-node-01 in laptop simulation.
+Filter per-function demoFields/capabilities if physical-only alarms are required.
 Status: procedure and tested Gateway interfaces available; **no tenant configured**.
 Use installed CoreIOT labels/node capabilities. Do not import a fabricated RuleChain
 JSON tied to an unknown version. Save the actual tenant export after successful setup.
@@ -12,7 +14,7 @@ JSON tied to an unknown version. Save the actual tenant export after successful 
 2. Add Script Filter for numeric temperature >32 (or matching configured threshold):
    `return typeof msg.temperature === 'number' && msg.temperature > 32;`
    Wire True to Create Alarm, type `Classroom High Temperature`, severity MAJOR,
-   originator remains the sensor child. Include temperature, simulated flag and
+   originator remains the combined classroom child. Include temperature, simulated flag and
    threshold in details. Save timeseries independently on the normal path.
 3. False path goes to another filter:
    `return typeof msg.temperature === 'number' && msg.temperature <= 31;`
@@ -22,10 +24,10 @@ JSON tied to an unknown version. Save the actual tenant export after successful 
 5. Create Alarm deduplicates the active type/originator; route **Created** to the
    notification action, not every Updated sample. Check installed node relation
    names. This avoids a notification per telemetry sample.
-6. Optional fan automation is already available locally with Room-B AUTO. Server
-   cross-device fan RPC is optional; enable only after creating and verifying the
-   Room-A→Room-B relation and routing a two-way RPC to the control child. Do not
-   point a fan command at the sensor or confuse local automation with T12.
+6. Local AUTO uses this same combined child: fan if available, otherwise LED.
+   No cross-device relation or separate sensor/control child is required. Optional
+   server automation must target this same child and respect capabilities/demoFields;
+   do not confuse the local policy with a verified T12 server RuleChain.
 
 ## B — Offline and reconnect
 
@@ -40,10 +42,11 @@ JSON tied to an unknown version. Save the actual tenant export after successful 
 
 ## C — Manual remote control
 
-Dashboard control alias must point to the Room-B child, `setLed` / `setFan`, boolean
+Dashboard control alias must point to the classroom-node-01 child, `setLed` / `setFan`, boolean
 params. Two-way widget timeout 15–20 s. Verify command ID in local history, received
 ACK, node output and cloud response. Test a missing ACK: result must be timeout with
-success=false. Use MANUAL if testing fixed fan outputs while Room-A is hot.
+success=false. Use MANUAL for fixed LED/RGB/fan tests while the node is hot. Fan needs a verified
+available driver or explicit demo capability; LED is the hardware fallback.
 
 ## T13 delivery — choose one channel the tenant actually supports
 

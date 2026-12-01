@@ -2,7 +2,7 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGETS = ('bridge', 'sensor_node', 'actuator_node')
+TARGETS = ('bridge', 'classroom_node')
 
 
 def prepare(output=None):

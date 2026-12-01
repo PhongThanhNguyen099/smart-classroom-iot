@@ -1,29 +1,27 @@
-# Technology mapping and prioritized remaining work
+# Technology mapping - two boards, no grading claims
 
-Implementation is not a grade. No physical or tenant success evidence was available.
+Implementation is not a grade. Hardware radio/LED/sensor and live tenant evidence are
+still absent. Exactly two boards are sufficient for the implemented bridge<->classroom
+architecture; sensor and actuator functions belong to one physical child device.
 
-| Criterion | Implementation | Evidence | Status |
-|---|---|---|---|
-| T06 (1.5) | Three ESP-NOW sketches, unicast MAC config, queues/retry/heartbeat | Sources and protocol; compile/radio logs required | Implemented source; compile + hardware unverified |
-| T08 (1.0) | Serial aggregator, device manager, MQTT, ACK command service | Automated protocol/command/MQTT mocks, smoke demo | Software tested; physical/cloud end-to-end pending |
-| T10 (1.0) | Flask overview/control/history/settings | API tests and HTTP smoke; browser QA checklist | Software implemented/tested; visual + physical demo pending |
-| T11 (1.0) | Cloud child telemetry/attributes and two-way RPC, setup guide | Needs actual profile/template/dashboard export/screenshots | Tenant configuration pending |
-| T12 (1.0) | RuleChain procedure A/B/C, hysteresis and alarm transitions | Needs actual server trace + export | Manual tenant setup/verification pending |
-| T13 (0.5) | Cloud alert telemetry + real channel configuration procedure | Needs provider log and recipient delivery screenshot | Delivery unverified; no credit claimed |
-| T15 (2.0) | Gateway API connect/PUBACK/telemetry/attributes/disconnect/reconnect | Mock tests; needs distinct real CoreIOT children + bidirectional demo | Software tested; live integration unverified |
-| N06 (optional) | 7 event groups, SQLite lifecycle/snapshots/filter/ACK/history | Automated event/persistence/API tests | Software tested; browser/course acceptance pending |
+| Criterion | Current implementation | Evidence / readiness |
+|---|---|---|
+| T06 (1.5) | Two PlatformIO projects, unicast peers, queues, seq/retry/heartbeat/ACK/cache | Both firmware builds pass with vendor board/variant; real two-board radio tests pending |
+| T08 (1.0) | Bidirectional Serial, combined manager, commands/ACK/retry, MQTT RPC | Automated mocks and simulator; real USB/radio/LED end-to-end pending |
+| T10 (1.0) | Existing Flask dashboard/API with combined controls and availability | HTTP/API tests; browser visual/manual hardware QA pending |
+| T11 (1.0) | Combined-child telemetry/attributes and setup instructions | Actual profile/dashboard/tenant configuration and export pending |
+| T12 (1.0) | Local event/AUTO logic plus server RuleChain procedure | Actual server chain, debug trace and alarm lifecycle pending |
+| T13 (0.5) | Channel/recipient setup procedure | No real notification delivery evidence; unverified |
+| T15 (2.0) | One child Gateway API, connect/PUBACK/attributes/telemetry/disconnect/reconnect/RPC | MQTT serialization/ACK mocks tested; live CoreIOT sync pending |
+| N06 (optional) | Existing SQLite/event engine, high temp/offline/reconnect/timeout/failure/history/filter/ACK | Automated persistence/event/API tests; course acceptance and browser QA pending |
 
-Priorities for the team:
-1. **T15/T08**: obtain course endpoint + Gateway token locally, verify API support and
-   two separate child entities, then RPC/ACK and broker reconnect.
-2. **T06**: install documented toolchain, compile all targets, borrow boards, record
-   MACs/channel, verify safe mapping and radio communication. Real environmental
-   module is conditional on lab availability; never buy hardware to satisfy the demo.
-3. **T11/T12/T13**: configure tenant dashboard/profile, RuleChain and available real
-   notification channel; capture actual server trace and delivery.
-4. **T10/N06/report**: manual desktop/mobile browser QA, actual demo video, measured
-   latency/loss, final six-section course report and per-student source history.
-5. Optional T07 only after core evidence. Relay board extension remains excluded.
+Priority: confirm the vendor profile against the actual YoloUNO revision, LED mapping
+and both MACs; upload the compiled firmware; demonstrate real radio, LED ACK and faults.
+Then configure actual CoreIOT Gateway + one child, remote LED RPC, dashboard, RuleChain
+and notification channel. Collect real latency/loss and exports/video before making
+completion/score claims. Optional sensors only if physically available; no relay or
+new hardware purchase. Real LED plus heartbeat is the fallback when no sensor exists.
 
-No 8/8 or 2/2 completion is asserted. Software readiness and external gates are
-recorded in TEST_RESULTS.md; the course template/bonus interpretation needs lecturer confirmation.
+Course self-assessment/report must distinguish software simulation from real evidence.
+Use TEST_PLAN.md, TEST_RESULTS.md, DEMO_SCRIPT.md and the integration contract. T07 and
+bonus interpretation remain subject to lecturer acceptance; no 8/8 or 2/2 is asserted.

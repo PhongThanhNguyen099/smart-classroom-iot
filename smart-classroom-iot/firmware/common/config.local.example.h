@@ -1,11 +1,17 @@
 #pragma once
 // No board MAC or GPIO is assumed. Replace all zeros using each board's boot log.
 #define BRIDGE_MAC_BYTES {0,0,0,0,0,0}
-#define SENSOR_MAC_BYTES {0,0,0,0,0,0}
-#define ACTUATOR_MAC_BYTES {0,0,0,0,0,0}
+#define CLASSROOM_MAC_BYTES {0,0,0,0,0,0}
 #define CLASSROOM_CHANNEL 1
 #define SENSOR_DEMO 1
+#define ACTUATOR_DEMO 1
+#define HEARTBEAT_INTERVAL_MS 2000
+#define SENSOR_INTERVAL_MS 2000
+#define LED_PIN_VERIFIED 0
 #define LED_PIN -1
+#define RGB_LED_VERIFIED 0
+#define RGB_LED_PIN -1
+#define FAN_DRIVER_VERIFIED 0
 #define FAN_PIN -1
 #define LIGHT_PIN -1
 #define MOTION_PIN -1

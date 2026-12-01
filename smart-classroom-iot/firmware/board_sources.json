@@ -1,0 +1,15 @@
+{
+  "repository": "https://github.com/AITT-VN/orc_hub_arduino_examples",
+  "commit": "de3864343c048cdf53f035c10a20d2dd785860d4",
+  "retrieved": "2026-12-01",
+  "files": {
+    "boards/yolo_uno.json": {
+      "url": "https://raw.githubusercontent.com/AITT-VN/orc_hub_arduino_examples/de3864343c048cdf53f035c10a20d2dd785860d4/boards/yolo_uno.json",
+      "sha256": "d7520ff49a1b9fa4dfc9b8c4e52e458eb540bc51d828eaa9241354261c61dc22"
+    },
+    "variants/yolo_uno/pins_arduino.h": {
+      "url": "https://raw.githubusercontent.com/AITT-VN/orc_hub_arduino_examples/de3864343c048cdf53f035c10a20d2dd785860d4/variants/yolo_uno/pins_arduino.h",
+      "sha256": "9807bf0015cae75b1346a63cf07c5160c25d1cd111c82e1efa019dadbe340b4a"
+    }
+  }
+}

@@ -9,14 +9,35 @@
 #ifndef BRIDGE_MAC_BYTES
 #define BRIDGE_MAC_BYTES {0,0,0,0,0,0}
 #endif
-#ifndef SENSOR_MAC_BYTES
-#define SENSOR_MAC_BYTES {0,0,0,0,0,0}
+#ifndef CLASSROOM_MAC_BYTES
+#define CLASSROOM_MAC_BYTES {0,0,0,0,0,0}
 #endif
-#ifndef ACTUATOR_MAC_BYTES
-#define ACTUATOR_MAC_BYTES {0,0,0,0,0,0}
+#define CLASSROOM_DEVICE_ID "classroom-node-01"
+#define BRIDGE_DEVICE_ID "bridge-node-01"
+#ifndef HEARTBEAT_INTERVAL_MS
+#define HEARTBEAT_INTERVAL_MS 2000
+#endif
+#ifndef SENSOR_INTERVAL_MS
+#define SENSOR_INTERVAL_MS 2000
 #endif
 #ifndef SENSOR_DEMO
 #define SENSOR_DEMO 1
+#endif
+#ifndef ACTUATOR_DEMO
+#define ACTUATOR_DEMO 1
+#endif
+// Set only after checking the actual board, schematic and polarity.
+#ifndef LED_PIN_VERIFIED
+#define LED_PIN_VERIFIED 0
+#endif
+#ifndef RGB_LED_VERIFIED
+#define RGB_LED_VERIFIED 0
+#endif
+#ifndef RGB_LED_PIN
+#define RGB_LED_PIN -1
+#endif
+#ifndef FAN_DRIVER_VERIFIED
+#define FAN_DRIVER_VERIFIED 0
 #endif
 #ifndef LIGHT_PIN
 #define LIGHT_PIN -1
@@ -51,3 +72,8 @@
 #endif
 static_assert(CLASSROOM_CHANNEL>=1 && CLASSROOM_CHANNEL<=11,"Use a legal shared Wi-Fi channel");
 static_assert(!USE_SHT31 || (I2C_SDA_PIN>=0 && I2C_SCL_PIN>=0),"Confirm I2C pins first");
+static_assert(!LED_PIN_VERIFIED || LED_PIN>=0,"Confirm LED pin first");
+static_assert(!RGB_LED_VERIFIED || RGB_LED_PIN>=0,"Confirm RGB LED pin first");
+static_assert(!FAN_DRIVER_VERIFIED || FAN_PIN>=0,"Confirm safe fan driver first");
+static_assert(!(LED_PIN_VERIFIED && RGB_LED_VERIFIED),"Choose one verified onboard LED backend");
+static_assert(HEARTBEAT_INTERVAL_MS>=100 && SENSOR_INTERVAL_MS>=100,"Intervals must be >=100ms");

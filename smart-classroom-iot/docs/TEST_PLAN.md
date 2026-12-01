@@ -15,9 +15,11 @@ cross-origin writes, MQTT child PUBACK gate/attributes/telemetry/reconnect/RPC
 duplicate/echo/timeout and malformed Serial. Additional fault tests cover Serial
 reconnect/framing and network/queue failure. See the executed results separately.
 
-Firmware: `py scripts/prepare_firmware.py`, then `./scripts/build_firmware.ps1` on
-a machine with the documented core/library. All three targets must compile before
-flashing. Generic compilation does not verify physical pinout or sensor compatibility.
+Firmware: install requirements-firmware.txt into .venv-firmware and run
+`./scripts/build_firmware.ps1`, or run each PlatformIO project independently as shown
+in PLATFORMIO_BUILD.md. Both bridge and classroom_node must compile before flashing.
+The vendor board/variant is pinned; compilation does not verify physical pinout or
+sensor compatibility. The legacy staging utility is not part of this build workflow.
 
 Portable firmware rules are isolated in `firmware/common/ProtocolRules.h`. With a
 host C++ compiler: `g++ -std=c++11 firmware/tests/protocol_rules_test.cpp -o build/protocol_test`,
@@ -32,10 +34,10 @@ was available in this execution, so this native test is supplied but not reporte
 | Wireless | Run sensor→bridge for a documented duration | Valid sequence/telemetry at USB | Raw NDJSON and duration |
 | Real sensor | Verify module model/voltage, compare reference | Real reading + simulated=false | Pinout photo, reference, samples |
 | Local command | Web→Serial→radio→actuator→ACK | ID matches and safe output changes | Node/bridge/Gateway logs + video |
-| Lost ACK | Stop actuator / test drop path | Same ID retries, terminal timeout | Attempts and event record |
+| Lost ACK | Stop Classroom Node / test drop path | Same ID retries, terminal timeout | Attempts and event record |
 | Dedup | Repeat same command ID | No extra operation, original ACK | Node state/log |
-| Offline | Disconnect sensor for >timeout | One offline event; reconnect clears | SQLite rows and times |
-| Cloud children | Connect actual tenant | Separate Room-A/Room-B entities | Redacted device list/relationships |
+| Offline | Disconnect Classroom Node for >timeout | One offline event; reconnect clears | SQLite rows and times |
+| Cloud children | Connect actual tenant | One classroom-node-01 entity with both sensor and output fields | Redacted device list/relationships |
 | Remote command | CoreIOT RPC setLed | Correct real node output + ACK response | Video + ID-correlated log |
 | RuleChain | Hot/cool + offline scenarios | Correct server alarms and clear | Debug trace / exported chain |
 | Notifications | Trigger new alarm | Real recipient receives | Message + alarm timestamp |
@@ -55,3 +57,12 @@ initial/empty/offline/error states; canvas does not grow after polling; no conso
 errors; command changes pending→success only with ACK; filters and event snapshot;
 settings survive restart; demo faults recover. Browser inspection in this execution
 was blocked by the automation tool's URL detection, so this checklist remains open.
+
+## Two-node regression checks
+
+Run tests/test_two_node.py as part of the full suite: one combined state/child, bridge
+transport outage, legacy local aliases, same-ID telemetry/state/ACK, capability masks,
+missing optional sensors/fan, mixed provenance automation guard, RGB, malformed
+heartbeat, command failure/error event filters, sensor freshness and <=250-byte
+worst-case messages. Check no phantom third board appears on dashboard or cloud.
+LED/RGB pin/driver validation and exact YoloUNO board definition remain physical gates.

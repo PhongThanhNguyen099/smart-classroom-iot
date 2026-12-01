@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from .protocol import validate
 from .command_service import CommandService, FINAL
 from .event_engine import EventEngine
+from .identity import CLASSROOM_ID, BRIDGE_ID, CAPABILITIES, canonical_device
 
 LOG = logging.getLogger(__name__)
 
@@ -39,6 +40,8 @@ class SmartRoom:
         except (ValueError, TypeError):
             return False
         name, values = payload['device'], payload.get('telemetry', {})
+        if name != CLASSROOM_ID:
+            return False  # Bridge is infrastructure; never synthesize child devices.
         now = self.clock()
         with self.lock:
             old = self.devices.get(name)
@@ -52,14 +55,18 @@ class SmartRoom:
                 return False
             seen.append(signature)
             online_transition = old is None or not old['online']
-            kind = 'actuator' if name == 'Room-B' or any(k in values for k in ('led', 'fan', 'mode')) else 'sensor'
+            kind = 'combined'
             state = old or {'telemetry': {}, 'type': kind, 'name': name,
-                            'simulated': payload['simulated'], 'last_command': None}
+                            'simulated': payload['simulated'], 'last_command': None,
+                            'capabilities': {}, 'demo_fields': [], 'field_seen': {}}
             state.update(last_seen=time.time(), last_heartbeat=now, online=True,
                          seq=payload['seq'], uptime_ms=payload['ts'])
             state['telemetry'].update(values)
-            if kind == 'actuator':
-                state['type'] = kind
+            if 'cap' in payload:
+                state['capabilities'] = {k: bool(payload['cap'] & bit) for k, bit in CAPABILITIES.items()}
+                state['demo_fields'] = [k for k, bit in CAPABILITIES.items() if payload['demo'] & bit]
+            for key in values:
+                state['field_seen'][key] = state['last_seen']
             self.devices[name] = state
             if online_transition:
                 self.events.online(name, old is not None)
@@ -69,8 +76,10 @@ class SmartRoom:
                 self._actuator_conditions(name, state)
             if payload['type'] == 'ack':
                 self.commands.ack(payload)
-            if values and kind == 'sensor' and name == 'Room-A':
-                self._auto_control(values, state['simulated'])
+            if payload['type'] == 'error':
+                self.store.add(name, 'device_error', payload['code'], 'error', payload)
+            if values and payload['type'] == 'telemetry':
+                self._auto_control(values, state)
         # External publisher must be nonblocking; MQTT uses its bounded queue.
         if self.presence_publisher and online_transition:
             self.presence_publisher(name, True)
@@ -97,21 +106,26 @@ class SmartRoom:
                 self.store.condition(name, 'actuator_state_mismatch', mismatch,
                                      'Reported actuator state differs from last acknowledged command', 'error', values)
 
-    def _auto_control(self, values, simulated):
-        state = self.devices.get('Room-B', {})
+    def _auto_control(self, values, state):
         if not state.get('online') or state.get('telemetry', {}).get('mode') != 'AUTO' or 'temperature' not in values:
             return
-        if simulated and not state.get('simulated', True):
-            return  # Demo data must not drive a fully configured physical actuator.
+        caps = state['capabilities']
+        output = 'fan' if caps.get('fan') else 'led'
+        if not caps.get(output):
+            return
+        if 'temperature' in state['demo_fields'] and output not in state['demo_fields']:
+            return  # A mixed node must not drive real outputs from demo readings.
+        if not caps.get('temperature'):
+            return
         if values['temperature'] > self.thresholds['temp_alert_c']:
             desired = True
         elif values['temperature'] <= self.thresholds['temp_alert_c'] - 1:
             desired = False
         else:
             return
-        if state['telemetry'].get('fan') != desired:
+        if state['telemetry'].get(output) != desired:
             try:
-                self.commands.submit('Room-B', 'setFan', desired, 'automation')
+                self.commands.submit(CLASSROOM_ID, 'setFan' if output == 'fan' else 'setLed', desired, 'automation')
             except ValueError:
                 pass
 
@@ -124,7 +138,7 @@ class SmartRoom:
                     state['online'] = False
                     self.events.offline(name, state)
                     changed.append(name)
-                if state['online'] and state['type'] == 'actuator':
+                if state['online'] and state['type'] in ('actuator', 'combined'):
                     self._actuator_conditions(name, state)
             self.commands.tick()
         for name in changed:
@@ -138,12 +152,14 @@ class SmartRoom:
             data = deepcopy(self.devices)
         for state in data.values():
             state['last_seen_iso'] = datetime.fromtimestamp(state['last_seen'], timezone.utc).isoformat()
+            state['stale_fields'] = [key for key, seen in state['field_seen'].items()
+                                     if time.time() - seen > self.settings.offline_timeout_s]
         return data
 
     def command(self, device, method, value, origin='web'):
         with self.lock:
             try:
-                return True, self.commands.submit(device, method, value, origin)
+                return True, self.commands.submit(canonical_device(device), method, value, origin)
             except (ValueError, TypeError) as exc:
                 return False, str(exc)
 
@@ -166,4 +182,8 @@ class SmartRoom:
                 'transport': getattr(self.transport, 'status', 'not_started'),
                 'mqtt': getattr(self.mqtt, 'status', 'disabled'),
                 'mqtt_dropped': getattr(self.mqtt, 'dropped', 0),
+                'classroom_device': CLASSROOM_ID,
+                'bridge': {'id': BRIDGE_ID, 'infrastructure': True,
+                           'online': getattr(self.transport, 'bridge_online', getattr(self.transport, 'status', '') == 'connected'),
+                           'simulated': getattr(self.settings, 'simulate', True)},
                 'thresholds': deepcopy(self.thresholds)}

@@ -25,8 +25,8 @@ outline, not a claim that their titles match the lecturer's required template.
 | Student 3 — fill name | CoreIOT, RuleChain, notifications, integration/report | Pending team entry |
 
 Use GRADING_MAPPING.md for self-assessment; replace statuses only with captured
-evidence. This extracted workspace has no Git metadata, so no individual contribution
-or commit history is inferred. AI disclosure: Codex assisted repository review,
+evidence. Git metadata exists in the parent workspace; use actual per-member commits and
+reviewed contributions rather than inferring individual authorship from the starter. AI disclosure: Codex assisted repository review,
 implementation, tests and documentation. Team members must review, validate hardware,
 verify tenant configuration, and explain the submitted code; record actual human changes.
 

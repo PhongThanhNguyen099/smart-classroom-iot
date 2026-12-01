@@ -1,3 +1,7 @@
+> Historical starter audit. Current two-board architecture and completed migration:
+> [TWO_NODE_MIGRATION.md](TWO_NODE_MIGRATION.md), [ARCHITECTURE.md](ARCHITECTURE.md).
+> Historical roles below are superseded and are not current hardware requirements.
+
 # Audit and implementation plan
 
 Audit date: 2026-11-09. The extracted project is one directory below the workspace;

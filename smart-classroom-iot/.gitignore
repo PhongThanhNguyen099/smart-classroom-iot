@@ -1,7 +1,11 @@
 .env
 .venv/
+.venv-firmware/
+.platformio/
+.pio/
 __pycache__/
 .pytest_cache/
+.pytest-*-tmp/
 *.pyc
 *.db
 *.sqlite3

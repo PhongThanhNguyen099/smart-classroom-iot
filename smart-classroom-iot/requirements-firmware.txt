@@ -1,0 +1,2 @@
+# Separate tooling environment; do not install into the Gateway virtualenv.
+platformio==6.1.18
